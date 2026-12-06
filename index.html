@@ -116,7 +116,7 @@
   <script>
     const $ = (id) => document.getElementById(id);
     const apiInput = $('apiBase');
-    apiInput.value = localStorage.getItem('dy_api_base') || '';
+    apiInput.value = localStorage.getItem('dy_api_base') || 'https://douyin-parser-api.wh2919907118.workers.dev';
     apiInput.addEventListener('change', () => {
       localStorage.setItem('dy_api_base', apiInput.value.trim());
     });
