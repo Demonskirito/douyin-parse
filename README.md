@@ -140,6 +140,15 @@ RELAY_TOKEN = "你的密码"
 
 然后重新 `npm run deploy`。留空则直接请求抖音。
 
+## 支持的链接格式
+
+- `v.douyin.com/xxxxx/` 分享短链
+- `douyin.com/video/<作品ID>`、`douyin.com/note/<作品ID>`
+- 带 `aweme_id`、`modal_id` 或 `video_id` 参数的作品链接
+- 直接粘贴带口令的完整分享文本也可以，程序会自动提取其中的链接
+
+用户主页链接（`/user/...`）本身不包含可解析的作品列表，请点开具体视频后再复制分享链接。
+
 ## 已知限制
 
 | 项目 | 现状 |
