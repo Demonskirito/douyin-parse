@@ -1,0 +1,10 @@
+name = "douyin-parser-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-06"
+
+[vars]
+# 留空即直接请求抖音；被软限流时填写自建中转地址，例如 https://xxx.trycloudflare.com
+DOUYIN_RELAY_URL = ""
+
+# 若中转设置了 RELAY_TOKEN，在这里填写相同的值
+RELAY_TOKEN = ""

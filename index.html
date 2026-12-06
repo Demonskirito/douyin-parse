@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>视频解析下载</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f7f8fa;
+      color: #1f2329;
+      line-height: 1.6;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; }
+    header { margin-bottom: 28px; }
+    h1 { font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+    .sub { color: #646a73; font-size: 14px; margin: 0; }
+    .card {
+      background: #fff;
+      border: 1px solid #e5e6eb;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    label { display: block; font-size: 13px; color: #646a73; margin: 0 0 8px; }
+    .field { margin-bottom: 18px; }
+    .field:last-child { margin-bottom: 0; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid #dcdfe6;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, textarea:focus { border-color: #1677ff; }
+    textarea { resize: vertical; min-height: 84px; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    button {
+      background: #1677ff;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 24px;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    button:hover { background: #4096ff; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status { font-size: 13px; margin: 12px 0 0; min-height: 20px; }
+    .status.error { color: #d92d20; }
+    .status.ok { color: #079455; }
+    .status.info { color: #667085; }
+    .head { display: flex; gap: 16px; align-items: flex-start; }
+    .cover { width: 112px; height: 150px; object-fit: cover; border-radius: 8px; background: #f0f1f3; flex-shrink: 0; }
+    .meta { min-width: 0; }
+    .title { font-size: 16px; font-weight: 600; margin: 0 0 6px; word-break: break-word; }
+    .author { font-size: 13px; color: #646a73; margin: 0 0 10px; }
+    .tags { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tag { font-size: 12px; background: #f2f3f5; color: #4e5969; border-radius: 4px; padding: 2px 8px; }
+    .media { margin-top: 16px; }
+    .media-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-top: 1px solid #f0f1f3;
+      padding: 14px 0;
+      flex-wrap: wrap;
+    }
+    .media-item:last-child { padding-bottom: 0; }
+    .media-name { font-size: 13px; word-break: break-all; flex: 1; min-width: 160px; }
+    .download { text-decoration: none; background: #1677ff; color: #fff; border-radius: 6px; padding: 7px 16px; font-size: 13px; white-space: nowrap; }
+    .download:hover { background: #4096ff; }
+    .direct { font-size: 12px; color: #1677ff; text-decoration: none; white-space: nowrap; }
+    .hint { font-size: 12px; color: #8a9099; margin-top: 16px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 520px) {
+      .wrap { padding: 24px 14px 48px; }
+      .card { padding: 18px; }
+      .cover { width: 88px; height: 118px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>视频解析下载</h1>
+      <p class="sub">粘贴分享链接，获取无水印原片</p>
+    </header>
+
+    <section class="card">
+      <div class="field">
+        <label for="apiBase">后端 API 地址（Cloudflare Workers）</label>
+        <input id="apiBase" type="text" placeholder="https://你的项目.你的账号.workers.dev">
+      </div>
+      <div class="field">
+        <label for="link">分享链接</label>
+        <textarea id="link" placeholder="粘贴抖音分享链接或完整口令"></textarea>
+      </div>
+      <div class="row">
+        <button id="parseBtn">解析</button>
+        <span class="hint">首次使用需先填写后端地址</span>
+      </div>
+      <p id="status" class="status"></p>
+    </section>
+
+    <section id="result" class="card" hidden></section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const apiInput = $('apiBase');
+    apiInput.value = localStorage.getItem('dy_api_base') || '';
+    apiInput.addEventListener('change', () => {
+      localStorage.setItem('dy_api_base', apiInput.value.trim());
+    });
+
+    function setStatus(text, type) {
+      const el = $('status');
+      el.textContent = text;
+      el.className = 'status ' + (type || '');
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function render(data, base) {
+      const media = Array.isArray(data.media) ? data.media : [];
+      let html = '<div class="head">';
+      if (data.cover) html += '<img class="cover" src="' + esc(data.cover) + '" alt="封面">';
+      html += '<div class="meta">';
+      html += '<p class="title">' + esc(data.title || '未命名作品') + '</p>';
+      html += '<p class="author">作者：' + esc(data.author || '未知') + '</p>';
+      html += '<div class="tags"><span class="tag">ID ' + esc(data.aweme_id) + '</span>';
+      html += '<span class="tag">' + (data.type === 'image' ? '图文' : '视频') + '</span>';
+      if (media[0] && media[0].quality) html += '<span class="tag">' + esc(media[0].quality) + '</span>';
+      html += '</div></div></div>';
+
+      html += '<div class="media">';
+      for (const item of media) {
+        const label = item.type === 'image' ? '图片' : '视频';
+        html += '<div class="media-item">';
+        html += '<div class="media-name">' + esc(label) + ' · ' + esc(item.filename) + '</div>';
+        html += '<a class="download" href="' + esc(base + item.proxyUrl) + '" download="' + esc(item.filename) + '">下载</a>';
+        html += '<a class="direct" href="' + esc(item.url) + '" target="_blank" rel="noopener">直链</a>';
+        html += '</div>';
+      }
+      html += '</div>';
+      if (media.length === 0) html += '<p class="hint">未找到可下载的媒体，可能是付费或加密内容。</p>';
+      html += '<p class="hint">大文件建议使用直链下载，代理下载可能受 Workers 超时限制。</p>';
+
+      const box = $('result');
+      box.innerHTML = html;
+      box.hidden = false;
+    }
+
+    $('parseBtn').addEventListener('click', async () => {
+      const base = apiInput.value.trim().replace(/\/$/, '');
+      const link = $('link').value.trim();
+      if (!base) { setStatus('请先填写后端 API 地址', 'error'); return; }
+      if (!link) { setStatus('请粘贴分享链接', 'error'); return; }
+
+      $('parseBtn').disabled = true;
+      $('result').hidden = true;
+      setStatus('正在解析，请稍候…', 'info');
+
+      try {
+        const resp = await fetch(base + '/api/parse?url=' + encodeURIComponent(link));
+        const data = await resp.json();
+        if (!data.success) throw new Error(data.error || '解析失败');
+        render(data, base);
+        setStatus('解析成功', 'ok');
+      } catch (error) {
+        setStatus('解析失败：' + error.message, 'error');
+      } finally {
+        $('parseBtn').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
