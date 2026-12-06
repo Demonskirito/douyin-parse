@@ -45,7 +45,7 @@ function timeoutSignal(ms: number): AbortSignal {
   return controller.signal;
 }
 
-async function resolveInput(input: string): Promise<{ finalUrl: string; html: string }> {
+async function resolveInput(input: string): Promise<{ rawUrl: string; finalUrl: string; html: string }> {
   const match = input.match(/https?:\/\/[^\s，,。;；"']+/);
   if (!match) throw new Error('输入中没有找到有效链接');
   let raw = match[0];
@@ -62,19 +62,40 @@ async function resolveInput(input: string): Promise<{ finalUrl: string; html: st
     signal: timeoutSignal(8000),
   });
   const html = await resp.text().catch(() => '');
-  return { finalUrl: resp.url || raw, html: html.slice(0, 300000) };
+  return { rawUrl: raw, finalUrl: resp.url || raw, html: html.slice(0, 300000) };
 }
 
-function extractAwemeId(finalUrl: string, html: string): string | null {
+function idFromQuery(url: string): string | null {
+  try {
+    const params = new URL(url).searchParams;
+    for (const [key, value] of params.entries()) {
+      const normalized = key.toLowerCase();
+      if (
+        (normalized === 'aweme_id' || normalized === 'modal_id' || normalized === 'video_id') &&
+        /^\d{15,25}$/.test(value)
+      ) {
+        return value;
+      }
+    }
+  } catch {
+    // 忽略非法 URL
+  }
+  return null;
+}
+
+function extractAwemeId(rawUrl: string, finalUrl: string, html: string): string | null {
   const urlPatterns = [
     /\/video\/(\d{15,25})/,
     /\/share\/video\/(\d{15,25})/,
     /\/note\/(\d{15,25})/,
-    /[?&]aweme_id=(\d{15,25})/,
   ];
-  for (const pattern of urlPatterns) {
-    const found = finalUrl.match(pattern);
-    if (found) return found[1];
+  for (const source of [finalUrl, rawUrl]) {
+    for (const pattern of urlPatterns) {
+      const found = source.match(pattern);
+      if (found) return found[1];
+    }
+    const queryId = idFromQuery(source);
+    if (queryId) return queryId;
   }
   const htmlPatterns = [
     /"aweme_id"\s*:\s*"(\d{15,25})"/,
@@ -138,13 +159,14 @@ async function fetchAweme(awemeId: string, env: Env): Promise<any> {
           continue;
         }
         const payload: any = await resp.json();
-        const aweme = payload?.aweme_list?.[0];
-        if (!aweme) {
+        const list = payload?.aweme_list;
+        if (!Array.isArray(list) || list.length === 0) {
           errors.push(`${new URL(host).hostname} 空列表`);
           continue;
         }
-        if (String(aweme.aweme_id) !== awemeId) {
-          errors.push(`${new URL(host).hostname} 软限流`);
+        const aweme = list.find((item: any) => String(item?.aweme_id) === awemeId);
+        if (!aweme) {
+          errors.push(`${new URL(host).hostname} 软限流（返回推荐流）`);
           continue;
         }
         return aweme;
@@ -277,10 +299,19 @@ export default {
         const input = url.searchParams.get('url');
         if (!input) return json({ success: false, error: '缺少 url 参数' }, 400);
 
-        const { finalUrl, html } = await resolveInput(input);
-        const awemeId = extractAwemeId(finalUrl, html);
+        const { rawUrl, finalUrl, html } = await resolveInput(input);
+        const awemeId = extractAwemeId(rawUrl, finalUrl, html);
         if (!awemeId) {
-          return json({ success: false, error: '无法提取视频 ID，请检查链接是否有效' }, 400);
+          const isProfile = /\/user\/|\/user\?/.test(`${rawUrl} ${finalUrl}`);
+          return json(
+            {
+              success: false,
+              error: isProfile
+                ? '这是用户主页链接，请点开具体视频后复制分享链接；主页列表暂不支持'
+                : '无法提取视频 ID，请检查链接是否有效',
+            },
+            400,
+          );
         }
 
         const aweme = await fetchAweme(awemeId, env);
