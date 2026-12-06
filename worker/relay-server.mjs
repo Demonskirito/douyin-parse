@@ -13,6 +13,11 @@ const ALLOWED_HOSTS = [
   'ixigua.com',
   'bytedance.com',
   'tiktokcdn.com',
+  'douyinvod.com',
+  'zjcdn.com',
+  'gdcdn.com',
+  'douyinpic.com',
+  'bytecdn.com',
 ];
 
 function sendJson(res, status, data) {

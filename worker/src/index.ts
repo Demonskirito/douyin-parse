@@ -30,6 +30,10 @@ const ALLOWED_HOSTS = [
   'douyin.com',
   'tiktokcdn.com',
   'bytedance.com',
+  'zjcdn.com',
+  'gdcdn.com',
+  'douyinpic.com',
+  'bytecdn.com',
 ];
 
 function json(data: unknown, status = 200): Response {
