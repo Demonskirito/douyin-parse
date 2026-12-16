@@ -49,7 +49,7 @@ function timeoutSignal(ms: number): AbortSignal {
   return controller.signal;
 }
 
-async function resolveInput(input: string): Promise<{ rawUrl: string; finalUrl: string; html: string }> {
+function extractFirstUrl(input: string): string {
   const match = input.match(/https?:\/\/[^\s，,。;；"']+/);
   if (!match) throw new Error('输入中没有找到有效链接');
   let raw = match[0];
@@ -58,15 +58,17 @@ async function resolveInput(input: string): Promise<{ rawUrl: string; finalUrl: 
   } catch {
     // 保留原始编码
   }
-  raw = raw.replace(/[)\]}，。；;]+$/, '');
+  return raw.replace(/[)\]}，。；;]+$/, '');
+}
 
-  const resp = await fetch(raw, {
+async function resolveInput(rawUrl: string): Promise<{ finalUrl: string; html: string }> {
+  const resp = await fetch(rawUrl, {
     headers: { 'User-Agent': MOBILE_UAS[0] },
     redirect: 'follow',
     signal: timeoutSignal(8000),
   });
   const html = await resp.text().catch(() => '');
-  return { rawUrl: raw, finalUrl: resp.url || raw, html: html.slice(0, 300000) };
+  return { finalUrl: resp.url || rawUrl, html: html.slice(0, 300000) };
 }
 
 function idFromQuery(url: string): string | null {
@@ -87,19 +89,23 @@ function idFromQuery(url: string): string | null {
   return null;
 }
 
-function extractAwemeId(rawUrl: string, finalUrl: string, html: string): string | null {
+function extractIdFromUrl(url: string): string | null {
   const urlPatterns = [
     /\/video\/(\d{15,25})/,
     /\/share\/video\/(\d{15,25})/,
     /\/note\/(\d{15,25})/,
   ];
+  for (const pattern of urlPatterns) {
+    const found = url.match(pattern);
+    if (found) return found[1];
+  }
+  return idFromQuery(url);
+}
+
+function extractAwemeId(rawUrl: string, finalUrl: string, html: string): string | null {
   for (const source of [finalUrl, rawUrl]) {
-    for (const pattern of urlPatterns) {
-      const found = source.match(pattern);
-      if (found) return found[1];
-    }
-    const queryId = idFromQuery(source);
-    if (queryId) return queryId;
+    const id = extractIdFromUrl(source);
+    if (id) return id;
   }
   const htmlPatterns = [
     /"aweme_id"\s*:\s*"(\d{15,25})"/,
@@ -303,8 +309,16 @@ export default {
         const input = url.searchParams.get('url');
         if (!input) return json({ success: false, error: '缺少 url 参数' }, 400);
 
-        const { rawUrl, finalUrl, html } = await resolveInput(input);
-        const awemeId = extractAwemeId(rawUrl, finalUrl, html);
+        const rawUrl = extractFirstUrl(input);
+        // URL 里已带作品 ID（如 user/self?...&modal_id=...）时直接请求 feed，
+        // 跳过抓取主页这一步，规避 Workers 出口访问主页超时或被拦。
+        let finalUrl = rawUrl;
+        let awemeId = extractIdFromUrl(rawUrl);
+        if (!awemeId) {
+          const resolved = await resolveInput(rawUrl);
+          finalUrl = resolved.finalUrl;
+          awemeId = extractAwemeId(rawUrl, finalUrl, resolved.html);
+        }
         if (!awemeId) {
           const isProfile = /\/user\/|\/user\?/.test(`${rawUrl} ${finalUrl}`);
           return json(
