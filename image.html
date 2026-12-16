@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图片解析下载</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f7f8fa;
+      color: #1f2329;
+      line-height: 1.6;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 32px 20px 64px; }
+    header { margin-bottom: 24px; }
+    h1 { font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+    .sub { color: #646a73; font-size: 14px; margin: 0; }
+    .nav { font-size: 13px; color: #1677ff; margin-bottom: 20px; }
+    .nav a { color: #1677ff; text-decoration: none; margin-right: 16px; }
+    .nav a:hover { text-decoration: underline; }
+    .card {
+      background: #fff;
+      border: 1px solid #e5e6eb;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    label { display: block; font-size: 13px; color: #646a73; margin: 0 0 8px; }
+    .field { margin-bottom: 18px; }
+    .field:last-child { margin-bottom: 0; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid #dcdfe6;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, textarea:focus { border-color: #1677ff; }
+    textarea { resize: vertical; min-height: 84px; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    button {
+      background: #1677ff;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 24px;
+      font-size: 14px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    button:hover { background: #4096ff; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .status { font-size: 13px; margin: 12px 0 0; min-height: 20px; }
+    .status.error { color: #d92d20; }
+    .status.ok { color: #079455; }
+    .status.info { color: #667085; }
+    .meta-title { font-size: 16px; font-weight: 600; margin: 0 0 6px; word-break: break-word; }
+    .meta-author { font-size: 13px; color: #646a73; margin: 0 0 14px; }
+    .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .tag { font-size: 12px; background: #f2f3f5; color: #4e5969; border-radius: 4px; padding: 2px 8px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+    .pic {
+      border: 1px solid #e5e6eb;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #f0f1f3;
+      display: flex;
+      flex-direction: column;
+    }
+    .pic img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; cursor: zoom-in; background: #f0f1f3; }
+    .pic-bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 10px; }
+    .pic-name { font-size: 12px; color: #4e5969; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mini { font-size: 12px; text-decoration: none; background: #1677ff; color: #fff; border-radius: 5px; padding: 5px 10px; white-space: nowrap; }
+    .mini:hover { background: #4096ff; }
+    .audio-box {
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+      border-top: 1px solid #f0f1f3; padding-top: 16px; margin-top: 20px;
+    }
+    .audio-box audio { flex: 1; min-width: 220px; height: 36px; }
+    .hint { font-size: 12px; color: #8a9099; margin-top: 16px; }
+    [hidden] { display: none !important; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.9); display: none;
+      align-items: center; justify-content: center; padding: 24px; z-index: 10; cursor: zoom-out;
+    }
+    .overlay img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    @media (max-width: 520px) {
+      .wrap { padding: 24px 14px 48px; }
+      .card { padding: 18px; }
+      .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>图片解析下载</h1>
+      <p class="sub">粘贴图文作品链接，获取无水印原图与配乐</p>
+    </header>
+    <div class="nav">
+      <a href="./index.html">首页</a>
+      <a href="./video.html">视频解析</a>
+      <span>图片解析</span>
+    </div>
+
+    <section class="card">
+      <div class="field">
+        <label for="apiBase">后端 API 地址（Cloudflare Workers）</label>
+        <input id="apiBase" type="text" placeholder="https://你的项目.你的账号.workers.dev">
+      </div>
+      <div class="field">
+        <label for="link">分享链接</label>
+        <textarea id="link" placeholder="粘贴抖音图文作品的分享链接或完整口令"></textarea>
+      </div>
+      <div class="row">
+        <button id="parseBtn">解析图片</button>
+        <span class="hint">地址只需填一次，三个页面共用</span>
+      </div>
+      <p id="status" class="status"></p>
+    </section>
+
+    <section id="result" class="card" hidden></section>
+  </div>
+
+  <div id="overlay" class="overlay"><img id="overlayImg" src="" alt="预览"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const apiInput = $('apiBase');
+    apiInput.value = localStorage.getItem('dy_api_base') || 'https://douyin-parser-api.wh2919907118.workers.dev';
+    apiInput.addEventListener('change', () => {
+      localStorage.setItem('dy_api_base', apiInput.value.trim().replace(/\/$/, ''));
+    });
+
+    function setStatus(text, type) {
+      const el = $('status');
+      el.textContent = text;
+      el.className = 'status ' + (type || '');
+    }
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function render(data, base) {
+      const media = Array.isArray(data.media) ? data.media : [];
+      const pics = media.filter((m) => m.type === 'image');
+      const audios = media.filter((m) => m.type === 'audio');
+      const videos = media.filter((m) => m.type === 'video');
+
+      let html = '<p class="meta-title">' + esc(data.title || '未命名作品') + '</p>';
+      html += '<p class="meta-author">作者：' + esc(data.author || '未知') + '</p>';
+      html += '<div class="tags"><span class="tag">ID ' + esc(data.aweme_id) + '</span>';
+      html += '<span class="tag">' + pics.length + ' 张图片</span>';
+      if (audios.length) html += '<span class="tag">含配乐</span>';
+      html += '</div>';
+
+      if (pics.length) {
+        html += '<div class="grid">';
+        pics.forEach((item, i) => {
+          const direct = esc(item.url);
+          html += '<div class="pic">';
+          html += '<img src="' + direct + '" alt="第' + (i + 1) + '张" loading="lazy" data-preview="' + direct + '">';
+          html += '<div class="pic-bar">';
+          html += '<span class="pic-name">' + esc(item.filename) + '</span>';
+          html += '<a class="mini" href="' + esc(base + item.proxyUrl) + '" download="' + esc(item.filename) + '">下载</a>';
+          html += '</div></div>';
+        });
+        html += '</div>';
+        html += '<p class="hint">图片为无水印原图；点击图片可放大查看。直链有时效，建议尽快下载。</p>';
+      }
+
+      audios.forEach((item) => {
+        html += '<div class="audio-box">';
+        html += '<audio controls src="' + esc(item.url) + '"></audio>';
+        html += '<a class="mini" href="' + esc(base + item.proxyUrl) + '" download="' + esc(item.filename) + '">下载配乐</a>';
+        html += '</div>';
+      });
+
+      if (videos.length) {
+        html += '<p class="hint">这条作品是视频，不是图文。请到 <a href="./video.html">视频解析</a> 页面处理。</p>';
+      }
+      if (media.length === 0) {
+        html += '<p class="hint">未找到图片或配乐，可能是付费或加密内容，或该链接并非图文作品。</p>';
+      }
+
+      const box = $('result');
+      box.innerHTML = html;
+      box.hidden = false;
+
+      box.querySelectorAll('[data-preview]').forEach((img) => {
+        img.addEventListener('click', () => {
+          $('overlayImg').src = img.getAttribute('data-preview');
+          $('overlay').style.display = 'flex';
+        });
+      });
+    }
+
+    $('overlay').addEventListener('click', () => {
+      $('overlay').style.display = 'none';
+      $('overlayImg').src = '';
+    });
+
+    $('parseBtn').addEventListener('click', async () => {
+      const base = apiInput.value.trim().replace(/\/$/, '');
+      const link = $('link').value.trim();
+      if (!base) { setStatus('请先填写后端 API 地址', 'error'); return; }
+      if (!link) { setStatus('请粘贴分享链接', 'error'); return; }
+
+      $('parseBtn').disabled = true;
+      $('result').hidden = true;
+      setStatus('正在解析，请稍候…', 'info');
+
+      try {
+        const resp = await fetch(base + '/api/parse?url=' + encodeURIComponent(link));
+        const data = await resp.json();
+        if (!data.success) throw new Error(data.error || '解析失败');
+        render(data, base);
+        setStatus('解析成功，共 ' + (data.media || []).filter((m) => m.type === 'image').length + ' 张图片', 'ok');
+      } catch (error) {
+        setStatus('解析失败：' + error.message, 'error');
+      } finally {
+        $('parseBtn').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -33,6 +33,7 @@ const ALLOWED_HOSTS = [
   'zjcdn.com',
   'gdcdn.com',
   'douyinpic.com',
+  'douyinstatic.com',
   'bytecdn.com',
 ];
 
@@ -189,11 +190,15 @@ async function fetchAweme(awemeId: string, env: Env): Promise<any> {
 }
 
 interface MediaItem {
-  type: 'video' | 'image';
+  type: 'video' | 'image' | 'audio';
   url: string;
   filename: string;
   quality?: string;
   proxyUrl: string;
+}
+
+function makeProxyUrl(url: string, filename: string): string {
+  return `/proxy?url=${encodeURIComponent(url)}&filename=${encodeURIComponent(filename)}`;
 }
 
 function extractMedia(aweme: any): Record<string, unknown> {
@@ -202,8 +207,56 @@ function extractMedia(aweme: any): Record<string, unknown> {
   const safeTitle = rawTitle.replace(/[\\/:*?"<>|\r\n]/g, '_').slice(0, 80);
   const safeAuthor = rawAuthor.replace(/[\\/:*?"<>|\r\n]/g, '_').slice(0, 40);
   const video = aweme.video || {};
-  const cover = video.cover?.url_list?.[0] || video.origin_cover?.url_list?.[0] || '';
 
+  // 图集：新版在 images，旧版在 image_post_list
+  const gallery: any[] =
+    Array.isArray(aweme.images) && aweme.images.length > 0
+      ? aweme.images
+      : Array.isArray(aweme.image_post_list) && aweme.image_post_list.length > 0
+        ? aweme.image_post_list
+        : [];
+
+  if (gallery.length > 0) {
+    const media: MediaItem[] = [];
+    gallery.forEach((image: any, index: number) => {
+      // url_list 是无水印地址；download_url_list 带抖音号水印，不使用
+      const urls = image?.url_list || image?.image_url?.url_list || [];
+      const source = urls[urls.length - 1] || urls[0];
+      if (!source) return;
+      const filename = `${safeAuthor}_${safeTitle}_${aweme.aweme_id}_${index + 1}.jpg`;
+      media.push({
+        type: 'image',
+        url: String(source),
+        filename,
+        proxyUrl: makeProxyUrl(String(source), filename),
+      });
+    });
+
+    // 图集配乐，单独输出为 mp3
+    const musicUrl = aweme.music?.play_url?.url_list?.[0];
+    if (musicUrl) {
+      const filename = `${safeAuthor}_${safeTitle}_${aweme.aweme_id}_bgm.mp3`;
+      media.push({
+        type: 'audio',
+        url: String(musicUrl),
+        filename,
+        quality: String(aweme.music?.title || '背景音乐'),
+        proxyUrl: makeProxyUrl(String(musicUrl), filename),
+      });
+    }
+
+    const cover = gallery[0]?.url_list?.[gallery[0]?.url_list?.length - 1] || gallery[0]?.url_list?.[0] || '';
+    return {
+      title: rawTitle,
+      author: rawAuthor,
+      cover: String(cover),
+      type: 'image',
+      media,
+    };
+  }
+
+  // 视频：按码率从高到低挑选
+  const cover = video.cover?.url_list?.[0] || video.origin_cover?.url_list?.[0] || '';
   const candidates: { url: string; quality: string; score: number }[] = [];
   const bitRates = Array.isArray(video.bit_rate) ? video.bit_rate : [];
   for (const rate of bitRates) {
@@ -243,25 +296,11 @@ function extractMedia(aweme: any): Record<string, unknown> {
     });
   }
 
-  const images = Array.isArray(aweme.image_post_list) ? aweme.image_post_list : [];
-  images.forEach((image: any, index: number) => {
-    const urls = image?.url_list || image?.image_url?.url_list || [];
-    const source = urls[urls.length - 1] || urls[0];
-    if (!source) return;
-    const filename = `${safeAuthor}_${safeTitle}_${aweme.aweme_id}_${index + 1}.jpg`;
-    media.push({
-      type: 'image',
-      url: String(source),
-      filename,
-      proxyUrl: `/proxy?url=${encodeURIComponent(String(source))}&filename=${encodeURIComponent(filename)}`,
-    });
-  });
-
   return {
     title: rawTitle,
     author: rawAuthor,
     cover,
-    type: media[0]?.type === 'image' ? 'image' : 'video',
+    type: 'video',
     media,
   };
 }

@@ -1,10 +1,10 @@
-# 抖音视频解析下载（GitHub Pages + Cloudflare Workers）
+# 抖音解析下载（GitHub Pages + Cloudflare Workers）
 
 ## 架构
 
 ```
 浏览器
-  -> GitHub Pages 静态页面（index.html）
+  -> GitHub Pages 静态页面（导航首页 + 视频页 + 图片页）
   -> Cloudflare Workers（/api/parse）
   -> 抖音移动端 feed 接口（免签名）
   -> 返回无水印直链
@@ -17,7 +17,9 @@
 
 ```
 douyin-parser/
-├── index.html              # 前端页面，部署到 GitHub Pages 根目录
+├── index.html              # 导航首页：选择视频解析 / 图片解析
+├── video.html              # 视频解析页
+├── image.html              # 图片解析页（图集原图 + 配乐）
 ├── README.md
 └── worker/
     ├── src/index.ts        # Workers 后端
@@ -26,6 +28,8 @@ douyin-parser/
     ├── tsconfig.json
     └── wrangler.toml
 ```
+
+三个页面共用同一个后端地址，在任一页面填写一次即存入浏览器本地存储，无需重复填写。
 
 ## 部署步骤
 
@@ -99,6 +103,20 @@ GET /api/parse?url=<抖音分享链接>
 }
 ```
 
+图集（图文）作品的 `type` 为 `image`，`media` 里是无水印原图（`images` 字段，`url_list` 无水印）和配乐：
+
+```json
+{
+  "success": true,
+  "type": "image",
+  "media": [
+    { "type": "image", "url": "https://...douyinpic.com/...", "filename": "作者_标题_ID_1.jpg", "proxyUrl": "/proxy?url=...&filename=..." },
+    { "type": "image", "url": "https://...douyinpic.com/...", "filename": "作者_标题_ID_2.jpg", "proxyUrl": "/proxy?url=...&filename=..." },
+    { "type": "audio", "url": "https://...douyinstatic.com/....mp3", "filename": "作者_标题_ID_bgm.mp3", "quality": "配乐名", "proxyUrl": "/proxy?url=...&filename=..." }
+  ]
+}
+```
+
 失败响应：
 
 ```json
@@ -153,8 +171,10 @@ RELAY_TOKEN = "你的密码"
 
 | 项目 | 现状 |
 |---|---|
-| 单视频 / 图集解析 | 可用，依赖出口 IP 信誉 |
+| 单视频解析 | 可用，依赖出口 IP 信誉 |
+| 图集 / 配乐解析 | 可用，图片取无水印 `url_list`，配乐取 `music.play_url` |
 | 最高画质 | 1080p，4K 原画仅存在于 Web 接口，需要真实浏览器指纹 |
+| HEVC 编码 | 部分视频为 H.265，Windows 自带播放器需扩展，建议用 VLC/PotPlayer |
 | 用户主页列表 | 抖音 Argus 网关拦截，暂不可用 |
 | 关键词搜索 | 抖音 Argus 网关拦截，暂不可用 |
 | 付费 / DRM 内容 | 无法解析，会返回空媒体列表 |

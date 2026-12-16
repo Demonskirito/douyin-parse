@@ -17,6 +17,7 @@ const ALLOWED_HOSTS = [
   'zjcdn.com',
   'gdcdn.com',
   'douyinpic.com',
+  'douyinstatic.com',
   'bytecdn.com',
 ];
 
